@@ -883,10 +883,8 @@ class Video extends Bitmap
 	@:noCompletion
 	private function audioOutput_onMapFormat(format:String):String
 	{
-		#if lime_openal
+		#if (lime_openal || lime_miniaudio)
 		return 'S16N';
-		#elseif lime_miniaudio
-		return 'FL32';
 		#else
 		return format;
 		#end
@@ -940,7 +938,7 @@ class Video extends Bitmap
 			audioSource = null;
 		}
 
-		final ringBufferConfig:MAAudioRingBufferConfig = MAAudioRingBufferConfig.init(F32, channels, rate, rate * 2);
+		final ringBufferConfig:MAAudioRingBufferConfig = MAAudioRingBufferConfig.init(S16, channels, rate, rate * 2);
 
 		final ringBuffer:MAAudioRingBuffer = MAAudioRingBuffer.init(ringBufferConfig);
 
