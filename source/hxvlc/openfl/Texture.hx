@@ -4,6 +4,7 @@ package hxvlc.openfl;
 import lime.utils.UInt8Array;
 
 import openfl.display3D.Context3D;
+import openfl.display3D.Context3DTextureFormat;
 import openfl.display3D.textures.TextureBase;
 
 /** This class is a texture that extends TextureBase for efficient video frame rendering. */
@@ -19,10 +20,11 @@ class Texture extends TextureBase
 	 * @param context The context to use for texture operations.
 	 * @param width The width dimension to allocate for the texture.
 	 * @param height The height dimension to allocate for the texture.
+	 * @param format (Optional) The pixel format of the frames, BGRA by default.
 	 */
-	public function new(context:Context3D, width:Int, height:Int):Void
+	public function new(context:Context3D, width:Int, height:Int, ?format:Context3DTextureFormat):Void
 	{
-		super(context);
+		super(context, format);
 
 		__width = width;
 

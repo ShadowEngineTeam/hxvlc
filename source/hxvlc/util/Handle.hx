@@ -1,5 +1,6 @@
 package hxvlc.util;
 
+#if !webassembly
 import hxvlc.impl.Instance;
 import hxvlc.impl.externs.LibVLC;
 
@@ -111,3 +112,27 @@ class Handle
 		sharedInstance = null;
 	}
 }
+#else
+import hxvlc.impl.Instance;
+
+/** LibVLC does not run on the web, where `hxvlc.openfl.Video` plays through the browser instead. */
+class Handle
+{
+	public static var sharedInstance:Null<Instance>;
+
+	public static var loading(default, null):Bool = false;
+
+	public static function init(?options:Array<String>):Bool
+	{
+		return true;
+	}
+
+	public static function initAsync(?options:Array<String>, ?finishCallback:Bool->Void):Void
+	{
+		if (finishCallback != null)
+			finishCallback(true);
+	}
+
+	public static function dispose():Void {}
+}
+#end
