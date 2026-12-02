@@ -1,6 +1,5 @@
 package hxvlc.impl;
 
-#if !webassembly
 import cpp.Struct;
 
 import hxvlc.impl.externs.LibVLC;
@@ -56,7 +55,3 @@ class TrackDescription
 		return description;
 	}
 }
-#else
-/** LibVLC does not run on the web, where `hxvlc.openfl.Video` plays through the browser instead. */
-class TrackDescription {}
-#end

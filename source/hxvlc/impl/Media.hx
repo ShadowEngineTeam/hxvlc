@@ -1,6 +1,5 @@
 package hxvlc.impl;
 
-#if !webassembly
 import cpp.CastCharStar;
 import cpp.Function;
 import cpp.Int64;
@@ -343,10 +342,3 @@ private class MediaCallbacks
 		}
 	}
 }
-#else
-/** LibVLC does not run on the web, where `hxvlc.openfl.Video` plays through the browser instead. */
-class Media
-{
-	public function destroy():Void {}
-}
-#end
