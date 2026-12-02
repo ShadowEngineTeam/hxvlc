@@ -1133,14 +1133,14 @@ using StringTools;
 @:cppFileCode("
 #include <emscripten.h>
 
-EM_JS_DEPS(hxvlc_web, \"$UTF8ToString,$WebGPU\");
+EM_JS_DEPS(hxvlc_web, \"$UTF8ToString\");
 
 EM_JS(int, hxvlc_web_create, (), {
 	var videos = Module.hxvlcVideos || (Module.hxvlcVideos = [null]);
 	var video = document.createElement(\"video\");
 	video.playsInline = true;
 	video.preload = \"auto\";
-	var entry = { video: video, events: [], url: null, frame: false, canvas: null, context: null, started: false, stopped: false, copying: false, ready: null, spare: null };
+	var entry = { video: video, events: [], url: null, frame: false, canvas: null, context: null, started: false, stopped: false };
 	var push = function(code) { entry.events.push(code); };
 	video.addEventListener(\"loadstart\", function() { push(1); });
 	video.addEventListener(\"playing\", function() { push(2); });
@@ -1183,58 +1183,16 @@ EM_JS(int, hxvlc_web_event, (int id), {
 
 EM_JS(int, hxvlc_web_width, (int id), { return Module.hxvlcVideos[id].video.videoWidth; });
 EM_JS(int, hxvlc_web_height, (int id), { return Module.hxvlcVideos[id].video.videoHeight; });
-EM_JS(int, hxvlc_web_gpu, (), { return Module.preinitializedWebGPUDevice ? 1 : 0; });
 
 EM_JS(int, hxvlc_web_frame, (int id, unsigned char *pixels, int width, int height), {
 	var entry = Module.hxvlcVideos[id];
 	var video = entry.video;
 	if (!entry.started) return 0;
 	if (video.readyState < 2) return 0;
-	var size = width * height * 4;
-	var copied = 0;
-	if (entry.ready)
-	{
-		if (entry.ready.length == size)
-		{
-			HEAPU8.set(entry.ready, pixels);
-			copied = 1;
-		}
-		entry.spare = entry.ready;
-		entry.ready = null;
-	}
 	if (video.requestVideoFrameCallback)
 	{
-		if (!entry.frame) return copied;
+		if (!entry.frame) return 0;
 		entry.frame = false;
-	}
-	if (entry.async === undefined) entry.async = typeof VideoFrame != \"undefined\" && typeof createImageBitmap != \"undefined\";
-	if (entry.async)
-	{
-		if (entry.copying)
-		{
-			entry.frame = true;
-			return copied;
-		}
-		entry.copying = true;
-		createImageBitmap(video, { resizeWidth: width, resizeHeight: height }).then(function(bitmap) {
-			var frame = new VideoFrame(bitmap, { timestamp: 0 });
-			bitmap.close();
-			var buffer = entry.spare && entry.spare.length == size ? entry.spare : new Uint8Array(size);
-			entry.spare = null;
-			return frame.copyTo(buffer, { format: \"RGBA\" }).then(function() {
-				frame.close();
-				entry.ready = buffer;
-			}, function(error) {
-				frame.close();
-				throw error;
-			});
-		}).catch(function() {
-			entry.async = false;
-			entry.frame = true;
-		}).finally(function() {
-			entry.copying = false;
-		});
-		return copied;
 	}
 	if (!entry.canvas || entry.canvas.width != width || entry.canvas.height != height)
 	{
@@ -1243,41 +1201,6 @@ EM_JS(int, hxvlc_web_frame, (int id, unsigned char *pixels, int width, int heigh
 	}
 	entry.context.drawImage(video, 0, 0, width, height);
 	HEAPU8.set(entry.context.getImageData(0, 0, width, height).data, pixels);
-	return 1;
-});
-
-EM_JS(int, hxvlc_web_frame_gpu, (int id, double texture, int width, int height), {
-	var entry = Module.hxvlcVideos[id];
-	var video = entry.video;
-	var device = Module.preinitializedWebGPUDevice;
-	if (!texture || !device || entry.gpu === false || video.videoWidth != width || video.videoHeight != height) return -1;
-	if (!entry.started || video.readyState < 2) return 0;
-	if (video.requestVideoFrameCallback)
-	{
-		if (!entry.frame) return 0;
-		entry.frame = false;
-	}
-	device.pushErrorScope(\"validation\");
-	try
-	{
-		device.queue.copyExternalImageToTexture({ source: video }, { texture: WebGPU.getJsObject(texture) }, [width, height]);
-	}
-	catch (error)
-	{
-		entry.gpu = false;
-	}
-	device.popErrorScope().then(function(error) {
-		if (error)
-		{
-			entry.gpu = false;
-			entry.frame = true;
-		}
-	});
-	if (entry.gpu === false)
-	{
-		entry.frame = true;
-		return -1;
-	}
 	return 1;
 });
 
@@ -1305,7 +1228,6 @@ EM_JS(void, hxvlc_web_stop, (int id), {
 	var entry = Module.hxvlcVideos[id];
 	entry.stopping = true;
 	entry.stopped = true;
-	entry.ready = null;
 	entry.video.pause();
 	if (entry.video.readyState > 0) entry.video.currentTime = 0;
 	entry.events.push(3);
@@ -1348,8 +1270,7 @@ class Video extends Bitmap
 {
 	/**
 	 * Caps the height of the frame that is copied to the GPU on the web, `0` keeps the video's own size.
-	 * Without WebGPU every frame is read back from the browser's decoder, so a smaller value makes large videos much cheaper.
-	 * WebGPU copies frames on the GPU and ignores it.
+	 * Every frame is read back from the browser's decoder, so a smaller value makes large videos much cheaper.
 	 * Set it before loading a media.
 	 */
 	public static var webMaxHeight:Int = 0;
@@ -1703,7 +1624,7 @@ class Video extends Bitmap
 					var frameWidth:Int = untyped __cpp__('hxvlc_web_width({0})', id);
 					var frameHeight:Int = untyped __cpp__('hxvlc_web_height({0})', id);
 
-					if (webMaxHeight > 0 && frameHeight > webMaxHeight && untyped __cpp__('hxvlc_web_gpu()') == 0)
+					if (webMaxHeight > 0 && frameHeight > webMaxHeight)
 					{
 						frameWidth = Std.int(frameWidth * webMaxHeight / frameHeight);
 						frameHeight = webMaxHeight;
@@ -1716,20 +1637,6 @@ class Video extends Bitmap
 				return;
 
 			event = untyped __cpp__('hxvlc_web_event({0})', id);
-		}
-
-		if (bitmapData != null && bitmapData.__texture != null && bitmapData.__texture.__context.isBGFX)
-		{
-			final texture:Float = bitmapData.__texture.__context.bgfx.getInternalTexture(bitmapData.__texture.__textureID);
-			final copied:Int = untyped __cpp__('hxvlc_web_frame_gpu({0}, {1}, {2}, {3})', id, texture, bitmapData.width, bitmapData.height);
-
-			if (copied >= 0)
-			{
-				if (copied > 0)
-					__setRenderDirty();
-
-				return;
-			}
 		}
 
 		if (pixels != null && pixelsArray != null && bitmapData != null && bitmapData.__texture != null)
