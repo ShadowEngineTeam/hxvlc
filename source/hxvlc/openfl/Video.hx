@@ -1434,11 +1434,7 @@ class Video extends Bitmap
 		else if (FileSystem.exists(location))
 			untyped __cpp__('hxvlc_web_set_source({0}, nullptr, {1}.utf8_str(), nullptr, 0)', id, location);
 		else if (Assets.exists(location))
-		{
-			final url:String = Assets.getPath(location) ?? location;
-
-			untyped __cpp__('hxvlc_web_set_source({0}, {1}.utf8_str(), nullptr, nullptr, 0)', id, url);
-		}
+			untyped __cpp__('hxvlc_web_set_source({0}, {1}.utf8_str(), nullptr, nullptr, 0)', id, Assets.getPath(location) ?? location);
 		else
 			return false;
 
