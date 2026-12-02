@@ -1140,7 +1140,7 @@ EM_JS(int, hxvlc_web_create, (), {
 	var video = document.createElement(\"video\");
 	video.playsInline = true;
 	video.preload = \"auto\";
-	var entry = { video: video, events: [], url: null, frame: false, canvas: null, context: null, started: false, stopped: false };
+	var entry = { video: video, events: [], url: null, frame: false, canvas: null, context: null };
 	var push = function(code) { entry.events.push(code); };
 	video.addEventListener(\"loadstart\", function() { push(1); });
 	video.addEventListener(\"playing\", function() { push(2); });
@@ -1187,7 +1187,6 @@ EM_JS(int, hxvlc_web_height, (int id), { return Module.hxvlcVideos[id].video.vid
 EM_JS(int, hxvlc_web_frame, (int id, unsigned char *pixels, int width, int height), {
 	var entry = Module.hxvlcVideos[id];
 	var video = entry.video;
-	if (!entry.started) return 0;
 	if (video.readyState < 2) return 0;
 	if (video.requestVideoFrameCallback)
 	{
@@ -1207,27 +1206,15 @@ EM_JS(int, hxvlc_web_frame, (int id, unsigned char *pixels, int width, int heigh
 EM_JS(void, hxvlc_web_play, (int id), {
 	var entry = Module.hxvlcVideos[id];
 	entry.stopping = false;
-	entry.started = true;
-	entry.stopped = false;
-	entry.frame = true;
 	var promise = entry.video.play();
 	if (promise) promise.catch(function(error) { if (error.name != \"AbortError\") entry.events.push(6); });
 });
 
 EM_JS(void, hxvlc_web_pause, (int id), { Module.hxvlcVideos[id].video.pause(); });
 
-EM_JS(void, hxvlc_web_resume, (int id), {
-	var entry = Module.hxvlcVideos[id];
-	if (!entry.started || entry.stopped || entry.video.ended || !entry.video.paused) return;
-	entry.stopping = false;
-	var promise = entry.video.play();
-	if (promise) promise.catch(function(error) { if (error.name != \"AbortError\") entry.events.push(6); });
-});
-
 EM_JS(void, hxvlc_web_stop, (int id), {
 	var entry = Module.hxvlcVideos[id];
 	entry.stopping = true;
-	entry.stopped = true;
 	entry.video.pause();
 	if (entry.video.readyState > 0) entry.video.currentTime = 0;
 	entry.events.push(3);
@@ -1268,13 +1255,6 @@ EM_JS(void, hxvlc_web_dispose, (int id), {
 @:haxe.warning("-WDeprecated")
 class Video extends Bitmap
 {
-	/**
-	 * Caps the height of the frame that is copied to the GPU on the web, `0` keeps the video's own size.
-	 * Every frame is read back from the browser's decoder, so a smaller value makes large videos much cheaper.
-	 * Set it before loading a media.
-	 */
-	public static var webMaxHeight:Int = 0;
-
 	/** The media resource locator (MRL). */
 	public var mrl(get, never):Null<String>;
 
@@ -1545,7 +1525,7 @@ class Video extends Bitmap
 	/** Resumes playback. */
 	public function resume():Void
 	{
-		untyped __cpp__('hxvlc_web_resume({0})', id);
+		untyped __cpp__('hxvlc_web_play({0})', id);
 	}
 
 	/** Toggles the pause state. */
@@ -1621,16 +1601,7 @@ class Video extends Bitmap
 					onTimeChanged.dispatch(time);
 					onPositionChanged.dispatch(position);
 				case 9:
-					var frameWidth:Int = untyped __cpp__('hxvlc_web_width({0})', id);
-					var frameHeight:Int = untyped __cpp__('hxvlc_web_height({0})', id);
-
-					if (webMaxHeight > 0 && frameHeight > webMaxHeight)
-					{
-						frameWidth = Std.int(frameWidth * webMaxHeight / frameHeight);
-						frameHeight = webMaxHeight;
-					}
-
-					setupFrame(frameWidth, frameHeight);
+					setupFrame(untyped __cpp__('hxvlc_web_width({0})', id), untyped __cpp__('hxvlc_web_height({0})', id));
 			}
 
 			if (id <= 0)
