@@ -30,26 +30,7 @@ class Texture extends TextureBase
 
 		__frameSize = width * height * 4;
 
-		#if lime_bgfx
-		if (__context.isBGFX)
-		{
-			__textureID = __context.bgfx.createTexture2D(__width, __height, false, 1, __internalFormat, __context.bgfx.TEXTURE_RT, null);
-			return;
-		}
-		#end
-
-		#if (lime_opengl || lime_opengles)
-		__textureTarget = __context.gl.TEXTURE_2D;
-
-		__context.__bindGLTexture2D(__textureID);
-
-		__context.gl.texImage2D(__textureTarget, 0, __internalFormat, __width, __height, 0, __format, __context.gl.UNSIGNED_BYTE, new UInt8Array(__frameSize));
-
-		@:nullSafety(Off)
-		__context.__bindGLTexture2D(null);
-
-		__getFramebuffer(false, 0, 0);
-		#end
+		__textureID = __context.bgfx.createTexture2D(__width, __height, false, 1, __internalFormat, __context.bgfx.TEXTURE_RT, null);
 	}
 
 	/**
@@ -62,22 +43,7 @@ class Texture extends TextureBase
 		if (data.length != __frameSize)
 			return;
 
-		#if lime_bgfx
-		if (__context.isBGFX)
-		{
-			__context.bgfx.updateTexture2D(__textureID, 0, 0, 0, 0, __width, __height, __context.bgfx.copy(data));
-			return;
-		}
-		#end
-
-		#if (lime_opengl || lime_opengles)
-		__context.__bindGLTexture2D(__textureID);
-
-		__context.gl.texSubImage2D(__textureTarget, 0, 0, 0, __width, __height, __format, __context.gl.UNSIGNED_BYTE, data);
-
-		@:nullSafety(Off)
-		__context.__bindGLTexture2D(null);
-		#end
+		__context.bgfx.updateTexture2D(__textureID, 0, 0, 0, 0, __width, __height, __context.bgfx.copy(data));
 	}
 
 	@:noCompletion
@@ -85,52 +51,16 @@ class Texture extends TextureBase
 	{
 		if (super.__setSamplerState(state))
 		{
-			#if lime_bgfx
-			if (__context.isBGFX)
+			if (state != null && state.filter != null)
 			{
-				if (state != null && state.filter != null)
+				switch (state.filter)
 				{
-					switch (state.filter)
-					{
-						case ANISOTROPIC2X, ANISOTROPIC4X, ANISOTROPIC8X, ANISOTROPIC16X:
-							__samplerStateFlags |= __context.bgfx.SAMPLER_MAG_ANISOTROPIC;
-							__samplerStateFlags |= __context.bgfx.SAMPLER_MIN_ANISOTROPIC;
-						default:
-					}
+					case ANISOTROPIC2X, ANISOTROPIC4X, ANISOTROPIC8X, ANISOTROPIC16X:
+						__samplerStateFlags |= __context.bgfx.SAMPLER_MAG_ANISOTROPIC;
+						__samplerStateFlags |= __context.bgfx.SAMPLER_MIN_ANISOTROPIC;
+					default:
 				}
-
-				return true;
 			}
-			#end
-
-			#if (lime_opengl || lime_opengles)
-			if (__context.__maxTextureMaxAnisotropy != 0)
-			{
-				var aniso:Float = -1;
-
-				if (state != null && state.filter != null)
-				{
-					switch (state.filter)
-					{
-						case ANISOTROPIC2X:
-							aniso = 2;
-						case ANISOTROPIC4X:
-							aniso = 4;
-						case ANISOTROPIC8X:
-							aniso = 8;
-						case ANISOTROPIC16X:
-							aniso = 16;
-						default:
-							aniso = 1;
-					}
-				}
-
-				if (aniso > __context.__maxTextureMaxAnisotropy)
-					aniso = __context.__maxTextureMaxAnisotropy;
-
-				__context.gl.texParameterf(__context.gl.TEXTURE_2D, __context.__textureMaxAnisotropy, aniso);
-			}
-			#end
 
 			return true;
 		}
