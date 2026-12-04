@@ -25,7 +25,7 @@ class FlxVideoSprite extends FlxSprite
 			bitmap.volume = (FlxG.sound.muted ? 0 : 1) * FlxG.sound.volume;
 			#end
 		});
-		bitmap.onFormatSetup.add(() -> {
+		bitmap.onVideoFormatSetup.add(() -> {
 			if (bitmap.bitmapData != null)
 				loadGraphic(bitmap.bitmapData);
 		});
