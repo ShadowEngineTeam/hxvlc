@@ -53,7 +53,6 @@ import lime.media.miniaudio.MAAudioRingBufferConfig;
 #end
 @:access(openfl.display3D.textures.TextureBase)
 @:access(openfl.display.BitmapData)
-@:haxe.warning("-WDeprecated")
 class Video extends Bitmap
 {
 	/** The media resource locator (MRL). */
@@ -166,7 +165,7 @@ class Video extends Bitmap
 
 	/** Event triggered when the media format setup is initialized. */
 	@:deprecated('onFormatSetup is deprecated, use onVideoFormatSetup instead')
-	public var onFormatSetup(default, null):Event<Void->Void> = new Event<Void->Void>();
+	public var onFormatSetup(get, never):Event<Void->Void>;
 
 	/** Event triggered when the video format setup is initialized. */
 	public var onVideoFormatSetup(default, null):Event<Void->Void> = new Event<Void->Void>();
@@ -188,6 +187,9 @@ class Video extends Bitmap
 
 	@:noCompletion
 	private var videoOutput:Null<VideoOutput>;
+
+	@:noCompletion
+	private var videoFramePending:Bool = false;
 
 	@:noCompletion
 	private var audioOutput:Null<AudioOutput>;
@@ -733,6 +735,12 @@ class Video extends Bitmap
 	}
 
 	@:noCompletion
+	private function get_onFormatSetup():Event<Void->Void>
+	{
+		return onVideoFormatSetup;
+	}
+
+	@:noCompletion
 	private override function set_bitmapData(value:BitmapData):BitmapData
 	{
 		__bitmapData = value;
@@ -740,8 +748,28 @@ class Video extends Bitmap
 		return __bitmapData;
 	}
 
+	@:access(hxvlc.impl.output.VideoOutput)
 	@:noCompletion
-	private override function __enterFrame(_):Void {}
+	private override function __enterFrame(_):Void
+	{
+		if (videoOutput != null && videoFramePending)
+		{
+			videoOutput.mutex.acquire();
+
+			if (bitmapData != null && bitmapData.__texture != null && videoOutput.pixels != null)
+			{
+				final videoTexture:Texture = cast(bitmapData.__texture, Texture);
+
+				videoTexture.uploadFromTypedArray(UInt8Array.fromBytes(Bytes.ofData(videoOutput.pixels)));
+
+				__setRenderDirty();
+			}
+
+			videoFramePending = false;
+
+			videoOutput.mutex.release();
+		}
+	}
 
 	@:noCompletion
 	private function loadInternal(location:Location, ?options:Array<String>):Bool
@@ -807,7 +835,7 @@ class Video extends Bitmap
 		// we aint losing nothing ¯\(ツ)/¯
 		videoOutput = new VideoOutput(mediaPlayer, "RV32", 4);
 		videoOutput.onFormatSetup = (width:Int, height:Int) -> MainLoop.runInMainThread(() -> videoOutput_onSetup(width, height));
-		videoOutput.onDisplay = (pixels:BytesData) -> MainLoop.runInMainThread(() -> videoOutput_onDisplay(pixels));
+		videoOutput.onDisplay = (_) -> videoFramePending = true;
 	}
 
 	@:noCompletion
@@ -831,22 +859,7 @@ class Video extends Bitmap
 		bitmapData.__resize(width, height);
 		bitmapData.__isValid = true;
 
-		// `onVideoFormatSetup` goes first: `FlxVideoSprite` loads the frame graphic there, and listeners still on the
-		// deprecated `onFormatSetup` (sizing the sprite, for example) expect that to have happened already.
 		onVideoFormatSetup.dispatch();
-
-		onFormatSetup.dispatch();
-	}
-
-	@:noCompletion
-	private function videoOutput_onDisplay(pixels:BytesData):Void
-	{
-		if (bitmapData == null || bitmapData.__texture == null)
-			return;
-
-		cast(bitmapData.__texture, Texture).uploadFromTypedArray(UInt8Array.fromBytes(Bytes.ofData(pixels)));
-
-		__setRenderDirty();
 	}
 
 	@:noCompletion
